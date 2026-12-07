@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a6df5">
+  <meta name="description" content="Hospital Management System — appointments, patients, clinical records, admissions and billing.">
+  <title>Hospital Management System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#app">Skip to content</a>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <a class="brand" href="#/dashboard" aria-label="Hospital Management System home">
+        <span class="brand-mark" data-icon="plus" data-size="22"></span>
+        <span class="brand-text">
+          <strong>Hospital</strong>
+          <small>Management System</small>
+        </span>
+      </a>
+
+      <nav class="sidebar-nav">
+        <p class="nav-label">Overview</p>
+        <a class="nav-link" href="#/dashboard" data-route="dashboard">
+          <span class="nav-icon" data-icon="dashboard"></span>
+          <span>Dashboard</span>
+        </a>
+
+        <p class="nav-label">Patient care</p>
+        <a class="nav-link" href="#/patients" data-route="patients">
+          <span class="nav-icon" data-icon="users"></span>
+          <span>Patients</span>
+        </a>
+        <a class="nav-link" href="#/doctors" data-route="doctors">
+          <span class="nav-icon" data-icon="stethoscope"></span>
+          <span>Doctors</span>
+        </a>
+        <a class="nav-link" href="#/appointments" data-route="appointments">
+          <span class="nav-icon" data-icon="calendar"></span>
+          <span>Appointments</span>
+        </a>
+        <a class="nav-link" href="#/admissions" data-route="admissions">
+          <span class="nav-icon" data-icon="bed"></span>
+          <span>Admissions</span>
+        </a>
+        <a class="nav-link" href="#/records" data-route="records">
+          <span class="nav-icon" data-icon="file"></span>
+          <span>Medical Records</span>
+        </a>
+
+        <p class="nav-label">Operations</p>
+        <a class="nav-link" href="#/billing" data-route="billing">
+          <span class="nav-icon" data-icon="receipt"></span>
+          <span>Billing</span>
+        </a>
+        <a class="nav-link" href="#/pharmacy" data-route="pharmacy">
+          <span class="nav-icon" data-icon="pill"></span>
+          <span>Pharmacy</span>
+        </a>
+        <a class="nav-link" href="#/facilities" data-route="facilities">
+          <span class="nav-icon" data-icon="building"></span>
+          <span>Departments &amp; Rooms</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-status" id="sidebarDbStatus">
+          <span class="status-icon" data-icon="database" data-size="18"></span>
+          <span class="status-copy">
+            <span>HMS Database</span>
+            <strong id="sidebarDbText"><span class="status-dot status-dot-pending"></span>Checking…</strong>
+          </span>
+        </div>
+        <p class="sidebar-version">MediCore HMS · v1.0</p>
+      </div>
+    </aside>
+
+    <div class="sidebar-scrim" id="sidebarScrim" aria-hidden="true"></div>
+
+    <div class="workspace">
+      <header class="topbar">
+        <button type="button" class="icon-btn mobile-menu" id="menuToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+          <span data-icon="menu"></span>
+        </button>
+
+        <div class="global-search" id="globalSearchWrap">
+          <form class="search-control" id="globalSearchForm" role="search">
+            <span class="search-icon" data-icon="search" data-size="18"></span>
+            <input
+              type="search"
+              id="globalSearch"
+              placeholder="Search patient records, doctors, appointments…"
+              autocomplete="off"
+              aria-label="Search hospital records"
+              aria-expanded="false"
+              aria-controls="searchResults">
+            <kbd class="search-kbd">Ctrl K</kbd>
+          </form>
+          <div class="search-results" id="searchResults" hidden></div>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="db-chip is-checking" id="dbChip" title="Database connection status">
+            <span class="status-dot status-dot-pending"></span>
+            <span>Checking DB</span>
+          </span>
+
+          <div class="notification-wrap">
+            <button type="button" class="icon-btn notification-btn" id="notificationsBtn" aria-label="Notifications" aria-expanded="false" aria-controls="notifPanel">
+              <span data-icon="bell"></span>
+              <span class="notif-badge" id="notifBadge" hidden>0</span>
+            </button>
+            <div class="notif-panel" id="notifPanel" hidden></div>
+          </div>
+
+          <span class="topbar-divider" aria-hidden="true"></span>
+
+          <div class="profile">
+            <span class="avatar avatar-md avatar-blue">AD</span>
+            <span class="profile-text">
+              <strong>Admin</strong>
+              <small>Hospital Administrator</small>
+            </span>
+            <span class="profile-chevron" data-icon="chevron-down" data-size="16"></span>
+          </div>
+        </div>
+      </header>
+
+      <main class="page" id="app" tabindex="-1">
+        <div class="boot-loader">
+          <span class="spinner" style="--spinner-size:26px"></span>
+          <p>Connecting to the hospital database…</p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
