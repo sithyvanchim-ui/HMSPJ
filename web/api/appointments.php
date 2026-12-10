@@ -6,6 +6,8 @@ require __DIR__ . '/bootstrap.php';
 
 allow_methods('GET', 'POST', 'PUT', 'DELETE');
 
+require_staff();
+
 $db = db();
 $allowedStatuses = ['Scheduled', 'Completed', 'Cancelled', 'No-Show'];
 

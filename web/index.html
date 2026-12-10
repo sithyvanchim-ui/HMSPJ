@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1a6df5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <meta name="description" content="Hospital Management System — appointments, patients, clinical records, admissions and billing.">
   <title>Hospital Management System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/styles.css">
 </head>
-<body>
+<body class="auth-mode">
   <a class="skip-link" href="#app">Skip to content</a>
 
   <div class="app-shell">
@@ -24,7 +25,7 @@
         </span>
       </a>
 
-      <nav class="sidebar-nav">
+      <nav class="sidebar-nav" id="sidebarNav">
         <p class="nav-label">Overview</p>
         <a class="nav-link" href="#/dashboard" data-route="dashboard">
           <span class="nav-icon" data-icon="dashboard"></span>
@@ -110,7 +111,7 @@
             <span>Checking DB</span>
           </span>
 
-          <div class="notification-wrap">
+          <div class="notification-wrap" id="notificationWrap">
             <button type="button" class="icon-btn notification-btn" id="notificationsBtn" aria-label="Notifications" aria-expanded="false" aria-controls="notifPanel">
               <span data-icon="bell"></span>
               <span class="notif-badge" id="notifBadge" hidden>0</span>
@@ -120,13 +121,16 @@
 
           <span class="topbar-divider" aria-hidden="true"></span>
 
+          <button type="button" class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out" hidden>
+            <span data-icon="log-out"></span>
+          </button>
+
           <div class="profile">
-            <span class="avatar avatar-md avatar-blue">AD</span>
+            <span id="profileAvatarWrap"><span class="avatar avatar-md avatar-blue">AD</span></span>
             <span class="profile-text">
-              <strong>Admin</strong>
-              <small>Hospital Administrator</small>
+              <strong id="profileName">Admin</strong>
+              <small id="profileRole">Hospital Administrator</small>
             </span>
-            <span class="profile-chevron" data-icon="chevron-down" data-size="16"></span>
           </div>
         </div>
       </header>

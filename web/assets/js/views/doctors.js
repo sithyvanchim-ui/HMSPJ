@@ -131,6 +131,7 @@ function doctorCard(doctor) {
           </div>
         </div>
         <div class="row-actions">
+          <a class="icon-btn icon-btn-sm" href="#/appointments?doctor_ID=${doctor.doctor_ID}" aria-label="View schedule for ${esc(doctor.doctor_name)}" title="View schedule">${icon('clock', 15)}</a>
           <button type="button" class="icon-btn icon-btn-sm" data-action="book" data-id="${doctor.doctor_ID}" aria-label="Book ${esc(doctor.doctor_name)}" title="Book appointment">${icon('calendar', 15)}</button>
           <button type="button" class="icon-btn icon-btn-sm" data-action="edit" data-id="${doctor.doctor_ID}" aria-label="Edit ${esc(doctor.doctor_name)}" title="Edit">${icon('edit', 15)}</button>
           <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" data-action="delete" data-id="${doctor.doctor_ID}" aria-label="Delete ${esc(doctor.doctor_name)}" title="Delete">${icon('trash', 15)}</button>
@@ -155,7 +156,7 @@ export async function render(root, params) {
     ${pageHeader({
       eyebrow: 'Patient care',
       title: 'Doctors',
-      description: 'Staff directory of physicians, their departments, contact details and appointment workload.',
+      description: 'Staff directory of physicians, their departments, contact details and appointment workload. Use the clock icon to open a doctor’s schedule.',
       actions: `<button type="button" class="btn btn-primary" data-new-doctor>${icon('user-plus', 16)} Add doctor</button>`,
     })}
 

@@ -5,11 +5,62 @@
 -- ============================================================================
 -- PURPOSE
 --   Demonstrate, with commented SQL, the data operations performed by the
---   three application users:
---       1. Receptionist  - front desk, scheduling, admissions and billing
---       2. Doctor        - profile, schedule, patients, diagnosis,
---                          prescriptions, medical history and admissions
---       3. Patient       - self-service account, profile, booking and history
+--   two application positions:
+--
+--   1. RECEPTIONIST
+--      Administrative position
+--      Position: Patient Registration and Hospital Administration Officer
+--      Main responsibilities:
+--        1. Patient Registration Officer   - Register new patients and manage
+--                                            their personal information.
+--        2. Appointment Coordinator        - Create, schedule, reschedule and
+--                                            cancel patient appointments.
+--        3. Admission Officer              - Register patient admissions and
+--                                            manage admission information.
+--        4. Room Allocation Officer        - Check room availability and assign
+--                                            rooms to admitted patients.
+--        5. Billing Officer                - Create invoices, manage bill items
+--                                            and update billing status.
+--        6. Patient Information Officer    - Search and verify patient
+--                                            information.
+--        7. Hospital Information Assistant - View doctor and department
+--                                            information.
+--
+--   2. DOCTOR
+--      Medical position
+--      Position: Medical Examination and Treatment Officer
+--      Main responsibilities:
+--        1. Patient Examination Officer   - Examine patients and evaluate
+--                                           their health conditions.
+--        2. Diagnosis Officer             - Identify medical conditions and
+--                                           record diagnoses.
+--        3. Medical Record Officer        - Create and maintain patients'
+--                                           medical records, if included in
+--                                           the system.
+--        4. Prescription Officer          - Prescribe appropriate medicines
+--                                           and dosage.
+--        5. Medication Management Officer - Review available medicines and
+--                                           select appropriate medications.
+--        6. Treatment Coordinator         - Monitor patients' treatment
+--                                           progress.
+--        7. Patient Consultation Officer  - Manage consultations and update
+--                                           appointment status.
+--
+--   3. SUMMARY OF POSITIONS
+--      User          Position                        Main responsibility
+--      ------------  ------------------------------  ---------------------
+--      Receptionist  Patient Registration Officer    Patient
+--      Receptionist  Appointment Coordinator         Appointment
+--      Receptionist  Admission Officer               Admission
+--      Receptionist  Room Allocation Officer         Room
+--      Receptionist  Billing Officer                 Billing, Bill_Item
+--      Receptionist  Patient Information Officer     Patient
+--      Doctor        Patient Examination Officer     Patient
+--      Doctor        Diagnosis Officer               Diagnosis
+--      Doctor        Prescription Officer            Prescription
+--      Doctor        Medication Management Officer   Medicines
+--      Doctor        Treatment Coordinator          Patient treatment
+--      Doctor        Patient Consultation Officer   Appointment
 --
 -- HOW TO RUN
 --   1. Execute HMS.sql once to create the database and the 25 sample rows
@@ -17,15 +68,14 @@
 --   2. Optional on MySQL 5.7: execute HMS_Triggers_5_7.sql, because 5.7
 --      ignores CHECK constraints.
 --   3. Execute this whole file in one session (it ends with COMMIT).
---   4. Read the comment above every statement to see which role is acting
+--   4. Read the comment above every statement to see which position is acting
 --      and which business rule / constraint is being exercised.
 --
 -- DEMO IDS
 --   The 25 sample rows use IDs 1-25, so this demo uses:
 --       Patient      26 (registered by the receptionist)
---                    30 (self-registered by the patient)
---       Appointment  26 (receptionist booking)
---                    27 (patient self-booking)
+--       Appointment  26 (receptionist booking, completed by the doctor)
+--                    27 (scheduled, rescheduled and cancelled)
 --       Diagnosis    26
 --       Prescription 26
 --       Admission    26
@@ -38,10 +88,6 @@
 --   * MySQL 5.7 parses but does NOT enforce CHECK constraints. Run
 --     HMS_Triggers_5_7.sql to enforce the same rules with triggers.
 --     PRIMARY KEY / UNIQUE / FOREIGN KEY are always enforced.
---   * GRANT privileges are table-level. "A patient may only see their own
---     rows" cannot be expressed in GRANT; every patient query below filters
---     on the logged-in patient_ID in its WHERE clause. The application must
---     take that ID from the authenticated session, never from user input.
 --   * Optional database accounts are at the bottom of the file (commented)
 --     because creating users needs administrator rights.
 -- ============================================================================
@@ -62,23 +108,23 @@ DELETE FROM Diagnosis    WHERE diagnosis_ID  BETWEEN 26 AND 40; -- child of Appo
 DELETE FROM Admission    WHERE admission_ID  BETWEEN 26 AND 40; -- child of Patient/Room/Doctor
 DELETE FROM Appointment  WHERE patient_ID    BETWEEN 26 AND 40; -- child of Patient/Doctor
 DELETE FROM Patient      WHERE patient_ID    BETWEEN 26 AND 40;
+-- Also remove a cancelled slot that could belong to any demo patient.
+DELETE FROM Appointment  WHERE appointment_ID BETWEEN 26 AND 40;
 
 
 -- ############################################################################
--- ROLE 1 - RECEPTIONIST (PART A): PATIENT, SCHEDULING, ROOMS & ADMISSIONS
--- Operations 1-7 of the front-desk menu:
---   1 register patients          5 assign appointments to doctors
---   2 update patient information 6 manage room availability
---   3 register/manage appointments 7 create admission records
---   4 view doctor schedules
+-- ROLE 1 - RECEPTIONIST
+-- Position: Patient Registration and Hospital Administration Officer
+-- Part A covers responsibilities 1, 2, 3, 4, 6 and 7. Responsibility 5
+-- (Billing Officer) is Part B at the bottom, because an invoice can include
+-- the prescription that the doctor creates.
 -- ############################################################################
 
 -- ----------------------------------------------------------------------------
--- 1.1 REGISTER NEW PATIENTS
+-- 1.1 PATIENT REGISTRATION OFFICER
+-- Register new patients and manage their personal information.
 -- Business rule: patient_name, gender, date_of_birth, phone_number,
 --                address and blood_type are required; phone_number is UNIQUE.
--- The uq_patient_phone constraint rejects a second patient with the same
--- phone number.
 -- ----------------------------------------------------------------------------
 INSERT INTO Patient
     (patient_ID, patient_name, gender, date_of_birth, phone_number, address, blood_type)
@@ -92,74 +138,34 @@ SELECT patient_ID, patient_name, gender, date_of_birth,
 FROM Patient
 WHERE patient_ID = 26;
 
--- ----------------------------------------------------------------------------
--- 1.2 UPDATE PATIENT INFORMATION
--- The receptionist may correct a phone number, address or other profile data.
--- ----------------------------------------------------------------------------
+-- Manage personal information: correct the phone number and address.
 UPDATE Patient
 SET phone_number = '099-900-2626',
     address      = '45 Demo Road, Phnom Penh'
 WHERE patient_ID = 26;
 
--- ----------------------------------------------------------------------------
--- 1.3 PROVE THE UNIQUE PHONE RULE
--- This INSERT IGNORE tries to register a second patient with the phone number
--- that now belongs to patient 26. MySQL silently skips it because of
--- uq_patient_phone. Without IGNORE the statement would raise ER_DUP_ENTRY.
--- ----------------------------------------------------------------------------
+SELECT patient_ID, patient_name, phone_number, address
+FROM Patient
+WHERE patient_ID = 26;
+
+-- Prove the unique-phone rule. INSERT IGNORE is silently skipped because of
+-- uq_patient_phone; without IGNORE the statement would raise ER_DUP_ENTRY.
 INSERT IGNORE INTO Patient
     (patient_ID, patient_name, gender, date_of_birth, phone_number, address, blood_type)
 VALUES
     (29, 'Duplicate Phone', 'Female', '1990-01-01', '099-900-2626',
      'Nowhere', 'A+');
 
--- Only one patient owns that phone number.
 SELECT COUNT(*) AS patients_with_that_phone
 FROM Patient
 WHERE phone_number = '099-900-2626';
 
 -- ----------------------------------------------------------------------------
--- 1.4 VIEW DOCTOR SCHEDULES
--- The front desk checks which slots a doctor already has before assigning a
--- new appointment. LEFT JOIN keeps a doctor visible even with no bookings.
--- ----------------------------------------------------------------------------
-SELECT doc.doctor_ID,
-       doc.doctor_name,
-       doc.specialization,
-       dep.dept_name,
-       a.appointment_ID,
-       a.appoint_date,
-       a.appoint_time,
-       a.status,
-       p.patient_name
-FROM Doctor doc
-JOIN Department dep       ON dep.dept_ID   = doc.dept_ID
-LEFT JOIN Appointment a   ON a.doctor_ID   = doc.doctor_ID
-LEFT JOIN Patient p       ON p.patient_ID  = a.patient_ID
-WHERE doc.doctor_ID = 3
-ORDER BY a.appoint_date, a.appoint_time;
-
--- Also look up the specialists offered by a department, used to choose the
--- doctor when taking a booking.
-SELECT dep.dept_ID,
-       dep.dept_name,
-       dep.dept_location,
-       dep.dept_phoneNumber,
-       doc.doctor_ID,
-       doc.doctor_name,
-       doc.specialization
-FROM Department dep
-JOIN Doctor doc ON doc.dept_ID = dep.dept_ID
-WHERE dep.dept_name = 'Orthopedics'
-ORDER BY doc.doctor_name;
-
--- ----------------------------------------------------------------------------
--- 1.5 REGISTER AN APPOINTMENT AND ASSIGN THE DOCTOR
--- The receptionist registers the patient's request and assigns doctor 3 at
--- 2026-12-10 09:00. Business rule: a doctor cannot have two bookings at the
--- same date and time. uq_appointment_slot (doctor_ID, appoint_date,
--- appoint_time) enforces this at the database level, so even two receptionists
--- booking at the same instant cannot create an overlapping slot.
+-- 1.2 APPOINTMENT COORDINATOR
+-- Create, schedule, reschedule and cancel patient appointments.
+-- Business rule: a doctor cannot have two bookings at the same date and time.
+-- uq_appointment_slot (doctor_ID, appoint_date, appoint_time) enforces this at
+-- the database level.
 -- ----------------------------------------------------------------------------
 -- Check the requested slot first; the result should be 0.
 SELECT COUNT(*) AS conflicting_bookings
@@ -168,47 +174,83 @@ WHERE doctor_ID    = 3
   AND appoint_date = '2026-12-10'
   AND appoint_time = '09:00:00';
 
--- Create the booking. status defaults to 'Scheduled' but is written explicitly
--- here so the intent is clear.
+-- Create the consultation for patient 26 with doctor 3.
 INSERT INTO Appointment
     (appointment_ID, appoint_time, appoint_date, doctor_ID, patient_ID, status)
 VALUES
     (26, '09:00:00', '2026-12-10', 3, 26, 'Scheduled');
 
--- ----------------------------------------------------------------------------
--- 1.6 PROVE THE NO-DOUBLE-BOOKING RULE
--- A second booking for the same doctor, date and time is ignored. The first
--- booking stays untouched.
--- ----------------------------------------------------------------------------
+-- Prove the no-double-booking rule: a second booking for the same doctor,
+-- date and time is ignored. The first booking stays untouched.
 INSERT IGNORE INTO Appointment
     (appointment_ID, appoint_time, appoint_date, doctor_ID, patient_ID, status)
 VALUES
     (29, '09:00:00', '2026-12-10', 3, 26, 'Scheduled');
 
+-- Schedule a second appointment with doctor 4 for a later follow-up.
+SELECT COUNT(*) AS conflicting_followup_slot
+FROM Appointment
+WHERE doctor_ID    = 4
+  AND appoint_date = '2026-12-20'
+  AND appoint_time = '14:00:00';
+
+INSERT INTO Appointment
+    (appointment_ID, appoint_time, appoint_date, doctor_ID, patient_ID, status)
+VALUES
+    (27, '14:00:00', '2026-12-20', 4, 26, 'Scheduled');
+
+-- Reschedule appointment 27 to a new date and time.
+UPDATE Appointment
+SET appoint_date = '2026-12-21',
+    appoint_time = '15:00:00'
+WHERE appointment_ID = 27
+  AND doctor_ID      = 4
+  AND status         = 'Scheduled';
+
+-- Cancel the rescheduled appointment. The status guard prevents cancelling a
+-- booking that is already Completed, Cancelled or No-Show.
+UPDATE Appointment
+SET status = 'Cancelled'
+WHERE appointment_ID = 27
+  AND patient_ID     = 26
+  AND status         = 'Scheduled';
+
+-- Show the coordinator's bookings for this patient.
 SELECT appointment_ID, appoint_date, appoint_time, doctor_ID, patient_ID, status
 FROM Appointment
-WHERE doctor_ID    = 3
-  AND appoint_date = '2026-12-10'
-  AND appoint_time = '09:00:00';
+WHERE patient_ID = 26
+ORDER BY appointment_ID;
 
 -- ----------------------------------------------------------------------------
--- 1.7 MANAGE APPOINTMENT STATUS
--- Allowed values: 'Scheduled', 'Completed', 'Cancelled', 'No-Show'
--- (enforced by ck_appointment_status when CHECK is available).
+-- 1.3 ADMISSION OFFICER
+-- Register patient admissions and manage admission information.
+-- discharge_date is NULL while the patient is still in the room. The CHECK
+-- rule requires discharge_date >= admit_date when it is set.
+-- Room 1 is a General Ward with 4 beds and a 50.00 daily rate.
 -- ----------------------------------------------------------------------------
-UPDATE Appointment
-SET status = 'Completed'
-WHERE appointment_ID = 26;
+INSERT INTO Admission
+    (admission_ID, patient_ID, room_ID, doctor_ID, admit_date, discharge_date, daily_rate)
+VALUES
+    (26, 26, 1, 3, '2026-12-10', NULL, 50.00);
 
-SELECT appointment_ID, appoint_date, appoint_time, status
-FROM Appointment
-WHERE appointment_ID = 26;
+-- Manage the admission record: record the discharge.
+UPDATE Admission
+SET discharge_date = '2026-12-12'
+WHERE admission_ID = 26
+  AND discharge_date IS NULL;
+
+SELECT admission_ID, patient_ID, room_ID, doctor_ID,
+       admit_date, discharge_date, daily_rate
+FROM Admission
+WHERE admission_ID = 26;
 
 -- ----------------------------------------------------------------------------
--- 1.8 MANAGE ROOM AVAILABILITY
--- Counts only current inpatients (discharge_date IS NULL), so discharged
--- patients free their beds automatically. This is the list used to choose a
--- room when admitting.
+-- 1.4 ROOM ALLOCATION OFFICER
+-- Check room availability and assign rooms to admitted patients.
+-- The availability query counts only current inpatients (discharge_date IS
+-- NULL), so discharged patients free their beds automatically. Admission 26
+-- uses room 1; the assignment record is shown below. Because admission 26 has
+-- already been discharged, room 1 appears with all 4 beds free again.
 -- ----------------------------------------------------------------------------
 SELECT r.room_ID,
        r.room_number,
@@ -224,48 +266,39 @@ GROUP BY r.room_ID, r.room_number, r.room_type, r.bed_count
 HAVING available_beds > 0
 ORDER BY r.room_number;
 
--- ----------------------------------------------------------------------------
--- 1.9 CREATE A PATIENT ADMISSION RECORD
--- discharge_date is NULL while the patient is still in the room. The CHECK
--- rule requires discharge_date >= admit_date when it is set.
--- Room 1 is a General Ward with 4 beds and a 50.00 daily rate.
--- ----------------------------------------------------------------------------
-INSERT INTO Admission
-    (admission_ID, patient_ID, room_ID, doctor_ID, admit_date, discharge_date, daily_rate)
-VALUES
-    (26, 26, 1, 3, '2026-12-10', NULL, 50.00);
-
-SELECT admission_ID, patient_ID, room_ID, doctor_ID,
-       admit_date, discharge_date, daily_rate
-FROM Admission
-WHERE admission_ID = 26;
+SELECT ad.admission_ID,
+       p.patient_name,
+       r.room_number,
+       r.room_type,
+       ad.admit_date,
+       ad.discharge_date
+FROM Admission ad
+JOIN Room    r ON r.room_ID    = ad.room_ID
+JOIN Patient p ON p.patient_ID = ad.patient_ID
+WHERE ad.admission_ID = 26;
 
 -- ----------------------------------------------------------------------------
--- 1.10 DISCHARGE THE PATIENT AND FREE THE BED
--- The condition stops an existing discharge date from being overwritten, and
--- the CHECK rule guarantees discharge_date >= admit_date.
+-- 1.6 PATIENT INFORMATION OFFICER
+-- Search and verify patient information. The front desk uses name or phone
+-- fragments to identify a caller, then confirms the exact unique phone.
 -- ----------------------------------------------------------------------------
-UPDATE Admission
-SET discharge_date = '2026-12-12'
-WHERE admission_ID = 26
-  AND discharge_date IS NULL;
+SELECT patient_ID, patient_name, gender, date_of_birth,
+       phone_number, address, blood_type
+FROM Patient
+WHERE patient_name LIKE '%Dara%'
+   OR phone_number LIKE '099-900-%'
+ORDER BY patient_name;
 
-SELECT admission_ID, admit_date, discharge_date, daily_rate
-FROM Admission
-WHERE admission_ID = 26;
-
-
-
--- ############################################################################
--- ROLE 2 - DOCTOR: PROFILE, SCHEDULE, PATIENTS, DIAGNOSIS & PRESCRIPTIONS
--- The doctor demo uses doctor_ID = 3 (Dr. Lim Rith, Orthopedics).
--- Tables used: Doctor, Department, Appointment, Patient, Diagnosis,
---              Prescription, Medicine, Admission, Room.
--- ############################################################################
+SELECT COUNT(*) AS matching_patients,
+       COUNT(DISTINCT phone_number) AS distinct_phones
+FROM Patient
+WHERE patient_name LIKE '%Dara%'
+   OR phone_number LIKE '099-900-%';
 
 -- ----------------------------------------------------------------------------
--- 2.1 VIEW THEIR OWN PROFILE AND DEPARTMENT
--- The doctor reads their own Doctor row and its owning Department row.
+-- 1.7 HOSPITAL INFORMATION ASSISTANT
+-- View doctor and department information used to answer patient questions and
+-- to route a caller to the right specialist.
 -- ----------------------------------------------------------------------------
 SELECT d.doctor_ID,
        d.doctor_name,
@@ -280,27 +313,33 @@ FROM Doctor d
 JOIN Department dep ON dep.dept_ID = d.dept_ID
 WHERE d.doctor_ID = 3;
 
--- ----------------------------------------------------------------------------
--- 2.2 VIEW THEIR APPOINTMENT SCHEDULES
--- Lists every booking for the logged-in doctor, newest first. The patient name
--- is included so the doctor knows who is coming in, while full demographics
--- are shown in the next operation.
--- ----------------------------------------------------------------------------
-SELECT a.appointment_ID,
-       a.appoint_date,
-       a.appoint_time,
-       a.status,
-       p.patient_ID,
-       p.patient_name
-FROM Appointment a
-JOIN Patient p ON p.patient_ID = a.patient_ID
-WHERE a.doctor_ID = 3
-ORDER BY a.appoint_date DESC, a.appoint_time DESC;
+SELECT dep.dept_ID,
+       dep.dept_name,
+       dep.dept_location,
+       dep.dept_phoneNumber,
+       doc.doctor_ID,
+       doc.doctor_name,
+       doc.specialization
+FROM Department dep
+JOIN Doctor doc ON doc.dept_ID = dep.dept_ID
+WHERE dep.dept_name = 'Orthopedics'
+ORDER BY doc.doctor_name;
+
+
+-- ############################################################################
+-- ROLE 2 - DOCTOR
+-- Position: Medical Examination and Treatment Officer
+-- The doctor demo uses doctor_ID = 3 (Dr. Lim Rith, Orthopedics).
+-- Tables used: Doctor, Appointment, Patient, Diagnosis, Prescription,
+--              Medicine, Admission, Room.
+-- ############################################################################
 
 -- ----------------------------------------------------------------------------
--- 2.3 VIEW ASSIGNED PATIENT INFORMATION
--- A patient is assigned to the doctor through an appointment. DISTINCT avoids
--- repeating a patient who has multiple visits.
+-- 2.1 PATIENT EXAMINATION OFFICER
+-- Examine patients and evaluate their health conditions.
+-- A patient is assigned to the doctor through an appointment. First the
+-- doctor reviews the assigned patient list, then gathers the clinical
+-- information needed for the visit.
 -- ----------------------------------------------------------------------------
 SELECT DISTINCT
        p.patient_ID,
@@ -315,13 +354,9 @@ JOIN Appointment a ON a.patient_ID = p.patient_ID
 WHERE a.doctor_ID = 3
 ORDER BY p.patient_name;
 
--- ----------------------------------------------------------------------------
--- 2.4 EXAMINE PATIENTS
--- This schema has no separate Examination table; examination findings are
--- recorded in Diagnosis.notes by operation 2.5. This query gathers the
--- information the doctor reviews during the examination: demographics, the
--- current appointment, and any existing diagnosis for that visit.
--- ----------------------------------------------------------------------------
+-- Examination view for appointment 26: demographics, age, current visit and
+-- any existing diagnosis. This schema has no separate Examination table, so
+-- findings are recorded in Diagnosis.notes by the next responsibility.
 SELECT p.patient_ID,
        p.patient_name,
        p.gender,
@@ -342,10 +377,10 @@ WHERE a.doctor_ID     = 3
   AND a.appointment_ID = 26;
 
 -- ----------------------------------------------------------------------------
--- 2.5 CREATE AND UPDATE DIAGNOSIS RECORDS
+-- 2.2 DIAGNOSIS OFFICER
+-- Identify medical conditions and record diagnoses.
 -- Business rule: one primary diagnosis per appointment.
--- uq_diagnosis_appointment (appointment_ID) enforces it, so the doctor creates
--- one diagnosis here and updates its text/notes on later visits.
+-- uq_diagnosis_appointment (appointment_ID) enforces it.
 -- ----------------------------------------------------------------------------
 INSERT INTO Diagnosis
     (diagnosis_ID, diagnosis, notes, diagnosis_date, appointment_ID, doctor_ID)
@@ -365,29 +400,41 @@ SELECT diagnosis_ID, appointment_ID, doctor_ID, diagnosis, notes
 FROM Diagnosis
 WHERE appointment_ID = 26;
 
--- Update the diagnosis notes after the X-ray. The doctor_ID predicate stops a
--- doctor from editing another doctor's record.
+-- ----------------------------------------------------------------------------
+-- 2.3 MEDICAL RECORD OFFICER
+-- Create and maintain patients' medical records, if included in the system.
+-- This schema has no separate MedicalRecord table, so the diagnosis row and
+-- its notes are the clinical record for the visit.
+-- ----------------------------------------------------------------------------
+-- Update the record after the X-ray. The doctor_ID predicate stops a doctor
+-- from editing another doctor's record.
 UPDATE Diagnosis
 SET notes = 'X-ray clear; prescribed rest and pain relief. Review in one week.'
 WHERE diagnosis_ID = 26
   AND doctor_ID    = 3;
 
-SELECT diagnosis_ID, diagnosis, notes
-FROM Diagnosis
-WHERE diagnosis_ID = 26;
+SELECT a.appointment_ID,
+       a.appoint_date,
+       a.status AS appointment_status,
+       p.patient_ID,
+       p.patient_name,
+       dg.diagnosis_ID,
+       dg.diagnosis,
+       dg.notes,
+       doc.doctor_name AS recorded_by
+FROM Diagnosis dg
+JOIN Appointment a ON a.appointment_ID = dg.appointment_ID
+JOIN Patient p     ON p.patient_ID     = a.patient_ID
+JOIN Doctor doc    ON doc.doctor_ID    = dg.doctor_ID
+WHERE dg.diagnosis_ID = 26;
 
 -- ----------------------------------------------------------------------------
--- 2.6 PRESCRIBE MEDICINES
--- First browse medicines that are in stock, then create the prescription.
+-- 2.4 PRESCRIPTION OFFICER
+-- Prescribe appropriate medicines and dosage.
 -- Business rule: the same medicine cannot be prescribed twice for one
 -- diagnosis. uq_prescription_diag_med (diagnosis_ID, medicine_ID) enforces it.
 -- duration is a number of days; dose is the free-text instruction.
 -- ----------------------------------------------------------------------------
-SELECT medicine_ID, name, unit_price, stock_qty
-FROM Medicine
-WHERE stock_qty > 0
-ORDER BY name;
-
 INSERT INTO Prescription
     (prescription_ID, diagnosis_ID, medicine_ID, doctor_ID, duration, dose)
 VALUES
@@ -405,35 +452,48 @@ FROM Prescription
 WHERE diagnosis_ID = 26;
 
 -- ----------------------------------------------------------------------------
--- 2.7 REVIEW PATIENT MEDICAL HISTORY
--- Shows the patient's full visit history: appointments, diagnoses,
--- prescriptions, medicines and the doctor who treated each visit.
--- LEFT JOINs keep visits that have no diagnosis or prescription yet.
+-- 2.5 MEDICATION MANAGEMENT OFFICER
+-- Review available medicines and select appropriate medications.
+-- ----------------------------------------------------------------------------
+SELECT medicine_ID, name, unit_price, stock_qty
+FROM Medicine
+WHERE stock_qty > 0
+ORDER BY name;
+
+-- Confirm the medicine that was prescribed for diagnosis 26.
+SELECT pr.prescription_ID,
+       m.medicine_ID,
+       m.name,
+       m.unit_price,
+       m.stock_qty,
+       pr.duration,
+       pr.dose
+FROM Prescription pr
+JOIN Medicine m ON m.medicine_ID = pr.medicine_ID
+WHERE pr.diagnosis_ID = 26;
+
+-- ----------------------------------------------------------------------------
+-- 2.6 TREATMENT COORDINATOR
+-- Monitor patients' treatment progress.
+-- The first query follows the patient's visits, diagnoses and prescriptions.
+-- The second shows the doctor's admitted patients and their stay status.
 -- ----------------------------------------------------------------------------
 SELECT a.appointment_ID,
        a.appoint_date,
        a.appoint_time,
        a.status,
-       doc.doctor_name,
        dg.diagnosis,
        dg.notes,
        m.name AS medicine_name,
        pr.dose,
        pr.duration
 FROM Appointment a
-JOIN Doctor doc        ON doc.doctor_ID     = a.doctor_ID
-LEFT JOIN Diagnosis dg ON dg.appointment_ID = a.appointment_ID
-LEFT JOIN Prescription pr ON pr.diagnosis_ID = dg.diagnosis_ID
-LEFT JOIN Medicine m   ON m.medicine_ID     = pr.medicine_ID
+LEFT JOIN Diagnosis dg    ON dg.appointment_ID = a.appointment_ID
+LEFT JOIN Prescription pr ON pr.diagnosis_ID   = dg.diagnosis_ID
+LEFT JOIN Medicine m      ON m.medicine_ID     = pr.medicine_ID
 WHERE a.patient_ID = 26
 ORDER BY a.appoint_date DESC, a.appoint_time DESC;
 
--- ----------------------------------------------------------------------------
--- 2.8 VIEW PATIENT ADMISSION INFORMATION WHEN RELEVANT
--- Shows every admission where this doctor is the attending doctor, including
--- current stays (discharge_date IS NULL) and historical stays, with room data.
--- Admission 3 already exists in the sample data.
--- ----------------------------------------------------------------------------
 SELECT ad.admission_ID,
        ad.admit_date,
        ad.discharge_date,
@@ -451,17 +511,48 @@ JOIN Patient p ON p.patient_ID = ad.patient_ID
 WHERE ad.doctor_ID = 3
 ORDER BY ad.admit_date DESC;
 
+-- ----------------------------------------------------------------------------
+-- 2.7 PATIENT CONSULTATION OFFICER
+-- Manage consultations and update appointment status.
+-- The doctor reviews the consultation schedule, then closes the completed
+-- consultation. Allowed status values: Scheduled, Completed, Cancelled,
+-- No-Show (enforced by ck_appointment_status when CHECK is available).
+-- ----------------------------------------------------------------------------
+SELECT a.appointment_ID,
+       a.appoint_date,
+       a.appoint_time,
+       a.status,
+       p.patient_ID,
+       p.patient_name
+FROM Appointment a
+JOIN Patient p ON p.patient_ID = a.patient_ID
+WHERE a.doctor_ID = 3
+ORDER BY a.appoint_date DESC, a.appoint_time DESC;
+
+UPDATE Appointment
+SET status = 'Completed'
+WHERE appointment_ID = 26
+  AND doctor_ID      = 3
+  AND status         = 'Scheduled';
+
+SELECT appointment_ID, appoint_date, appoint_time, doctor_ID, status
+FROM Appointment
+WHERE appointment_ID = 26;
+
 
 -- ############################################################################
--- ROLE 1 - RECEPTIONIST (PART B): BILLING & PAYMENT
--- Operations 8-10 of the front-desk menu:
---   8 generate patient bills  9 add billing items  10 record payment
+-- ROLE 1 - RECEPTIONIST (PART B)
+-- Responsibility 5: Billing Officer
 -- This part runs after the consultation so bill items can reference the
--- prescription the doctor created. Everything else was done in Part A.
+-- prescription the doctor created.
 -- ############################################################################
 
 -- ----------------------------------------------------------------------------
--- 3.1 GENERATE A PATIENT BILL
+-- 1.5 BILLING OFFICER
+-- Create invoices, manage bill items, and update billing status.
+-- ----------------------------------------------------------------------------
+
+-- 1.5.1 CREATE AN INVOICE
 -- payment_status defaults to 'Unpaid'; allowed values are
 -- 'Unpaid', 'Paid' and 'Partial'.
 -- ----------------------------------------------------------------------------
@@ -471,7 +562,7 @@ VALUES
     (26, 26, '2026-12-12', 'Unpaid');
 
 -- ----------------------------------------------------------------------------
--- 3.2 ADD BILLING ITEMS
+-- 1.5.2 MANAGE BILL ITEMS
 -- Each row is one charge. appointment_ID, admission_ID and prescription_ID are
 -- all optional (NULL allowed), so an item can point to whichever service it
 -- charges. quantity must be greater than 0 (ck_bill_item_qty).
@@ -494,7 +585,7 @@ WHERE bill_ID = 26
 ORDER BY bill_item_ID;
 
 -- ----------------------------------------------------------------------------
--- 3.3 RECORD PAYMENT INFORMATION
+-- 1.5.3 UPDATE BILLING STATUS
 -- A deposit can be recorded as 'Partial'; once the balance is cleared the
 -- receptionist marks the bill 'Paid'.
 -- ----------------------------------------------------------------------------
@@ -521,199 +612,19 @@ WHERE b.bill_ID = 26
 GROUP BY b.bill_ID, b.patient_ID, b.bill_date, b.payment_status;
 
 
--- ############################################################################
--- ROLE 3 - PATIENT: SELF-SERVICE ACCOUNT, BOOKING AND MEDICAL HISTORY
--- The patient only acts on their own patient_ID. In the application that ID
--- comes from the authenticated session, never from a request parameter.
--- The demo follows patient 26, who already has an appointment, diagnosis,
--- prescription, admission and bill from the earlier sections.
--- ############################################################################
-
--- ----------------------------------------------------------------------------
--- 4.1 REGISTER AN ACCOUNT OR MANAGE PERSONAL INFORMATION
--- The schema stores the patient profile in Patient; there is no separate
--- credentials table. "Registering an account" therefore means creating the
--- Patient row (a real application would also add a login row pointing at
--- patient_ID). "Managing personal information" means updating that same row.
--- ----------------------------------------------------------------------------
--- A) Self-registration: a new patient creates their own profile.
---    uq_patient_phone guarantees the phone number is not already in use.
-INSERT INTO Patient
-    (patient_ID, patient_name, gender, date_of_birth, phone_number, address, blood_type)
-VALUES
-    (30, 'Self Registered Patient', 'Female', '1998-02-14',
-     '099-900-0030', '10 Self Service Street, Phnom Penh', 'B+');
-
-SELECT patient_ID, patient_name, phone_number, address
-FROM Patient
-WHERE patient_ID = 30;
-
--- B) Returning patient manages personal information.
---    patient_ID is bound from the session, so this can only edit the
---    logged-in patient's own row.
-UPDATE Patient
-SET phone_number = '099-900-9926',
-    address      = '78 New Demo Road, Phnom Penh'
-WHERE patient_ID = 26;
-
--- ----------------------------------------------------------------------------
--- 4.2 VIEW THEIR OWN PROFILE
--- The patient can read only the row that matches their session patient_ID.
--- ----------------------------------------------------------------------------
-SELECT patient_ID, patient_name, gender, date_of_birth,
-       phone_number, address, blood_type
-FROM Patient
-WHERE patient_ID = 26;
-
--- ----------------------------------------------------------------------------
--- 4.3 SEARCH FOR AVAILABLE DOCTORS
--- Search by specialization or department, and exclude any doctor who already
--- has a Scheduled or Completed booking at the requested date and time.
--- Change the date/time literals to the slot the patient is considering.
--- ----------------------------------------------------------------------------
-SELECT doc.doctor_ID,
-       doc.doctor_name,
-       doc.specialization,
-       dep.dept_name,
-       dep.dept_location,
-       dep.dept_phoneNumber
-FROM Doctor doc
-JOIN Department dep ON dep.dept_ID = doc.dept_ID
-WHERE (doc.specialization LIKE '%Orthopedic%'
-       OR dep.dept_name     LIKE '%Orthopedic%')
-  AND NOT EXISTS (
-      SELECT 1
-      FROM Appointment a
-      WHERE a.doctor_ID    = doc.doctor_ID
-        AND a.appoint_date = '2026-12-15'
-        AND a.appoint_time = '10:30:00'
-        AND a.status IN ('Scheduled','Completed')
-  )
-ORDER BY dep.dept_name, doc.doctor_name;
-
--- ----------------------------------------------------------------------------
--- 4.4 BOOK AN APPOINTMENT
--- The patient chooses doctor 3 from the availability search above.
--- uq_appointment_slot (doctor_ID, appoint_date, appoint_time) guarantees that
--- two patients cannot book the same doctor at the same date and time.
--- ----------------------------------------------------------------------------
-INSERT INTO Appointment
-    (appointment_ID, appoint_time, appoint_date, doctor_ID, patient_ID, status)
-VALUES
-    (27, '10:30:00', '2026-12-15', 3, 26, 'Scheduled');
-
--- ----------------------------------------------------------------------------
--- 4.5 VIEW APPOINTMENT SCHEDULES AND STATUS
--- Shows every booking belonging to the logged-in patient, with doctor and
--- department details and the current status.
--- ----------------------------------------------------------------------------
-SELECT a.appointment_ID,
-       a.appoint_date,
-       a.appoint_time,
-       a.status,
-       doc.doctor_name,
-       doc.specialization,
-       dep.dept_name
-FROM Appointment a
-JOIN Doctor doc     ON doc.doctor_ID = a.doctor_ID
-JOIN Department dep ON dep.dept_ID   = doc.dept_ID
-WHERE a.patient_ID = 26
-ORDER BY a.appoint_date, a.appoint_time;
-
--- ----------------------------------------------------------------------------
--- 4.6 VIEW THEIR DIAGNOSIS AND MEDICAL HISTORY
--- LEFT JOIN keeps appointments that have no diagnosis yet, so the patient sees
--- the complete visit history rather than only diagnosed visits.
--- ----------------------------------------------------------------------------
-SELECT a.appointment_ID,
-       a.appoint_date,
-       a.appoint_time,
-       a.status,
-       doc.doctor_name,
-       dg.diagnosis,
-       dg.notes
-FROM Appointment a
-JOIN Doctor doc      ON doc.doctor_ID     = a.doctor_ID
-LEFT JOIN Diagnosis dg ON dg.appointment_ID = a.appointment_ID
-WHERE a.patient_ID = 26
-ORDER BY a.appoint_date DESC, a.appoint_time DESC;
-
--- ----------------------------------------------------------------------------
--- 4.7 VIEW PRESCRIBED MEDICINES
--- Joins the patient's diagnoses to prescriptions and medicine so the patient
--- sees the drug, dose, duration and prescriber.
--- ----------------------------------------------------------------------------
-SELECT a.appointment_ID,
-       dg.diagnosis_date,
-       dg.diagnosis,
-       m.name       AS medicine_name,
-       m.unit_price,
-       pr.dose,
-       pr.duration,
-       doc.doctor_name AS prescribed_by
-FROM Appointment a
-JOIN Diagnosis dg     ON dg.appointment_ID = a.appointment_ID
-JOIN Prescription pr  ON pr.diagnosis_ID   = dg.diagnosis_ID
-JOIN Medicine m       ON m.medicine_ID     = pr.medicine_ID
-JOIN Doctor doc       ON doc.doctor_ID     = pr.doctor_ID
-WHERE a.patient_ID = 26
-ORDER BY dg.diagnosis_date DESC;
-
--- ----------------------------------------------------------------------------
--- 4.8 VIEW THEIR BILLS AND PAYMENT STATUS
--- Shows one row per line item and labels what each charge refers to.
--- A LEFT JOIN keeps a bill visible even before any line item is added.
--- ----------------------------------------------------------------------------
-SELECT b.bill_ID,
-       b.bill_date,
-       b.payment_status,
-       bi.bill_item_ID,
-       bi.unit_price,
-       bi.quantity,
-       (bi.unit_price * bi.quantity) AS line_total,
-       CASE
-           WHEN bi.appointment_ID  IS NOT NULL THEN 'Appointment'
-           WHEN bi.admission_ID    IS NOT NULL THEN 'Admission'
-           WHEN bi.prescription_ID IS NOT NULL THEN 'Prescription'
-           ELSE 'Other'
-       END AS charge_type
-FROM Billing b
-LEFT JOIN Bill_item bi ON bi.bill_ID = b.bill_ID
-WHERE b.patient_ID = 26
-ORDER BY b.bill_ID, bi.bill_item_ID;
-
--- ----------------------------------------------------------------------------
--- 4.9 VIEW ROOM AND ADMISSION INFORMATION
--- Shows the patient's stay history, room type, bed count and daily rate.
--- discharge_date IS NULL means the patient is still admitted.
--- ----------------------------------------------------------------------------
-SELECT ad.admission_ID,
-       ad.admit_date,
-       ad.discharge_date,
-       ad.daily_rate,
-       r.room_number,
-       r.room_type,
-       r.bed_count,
-       CASE WHEN ad.discharge_date IS NULL THEN 'Currently admitted'
-            ELSE 'Discharged' END AS stay_status
-FROM Admission ad
-JOIN Room r ON r.room_ID = ad.room_ID
-WHERE ad.patient_ID = 26
-ORDER BY ad.admit_date DESC;
-
 COMMIT;
 
 
 -- ============================================================================
 -- OPTIONAL: DATABASE-LEVEL ACCOUNTS (DCL, NOT PART OF THE DML ABOVE)
--- MySQL 5.7 has no CREATE ROLE, so one account per role is created instead.
+-- MySQL 5.7 has no CREATE ROLE, so one account per position is created instead.
 -- Run these as an administrator (root) only if you want separate logins.
 --
--- WARNING: GRANT is table-level. It cannot say "patients may only see their
--- own rows". That rule still has to be enforced by the application's WHERE
--- clauses (as demonstrated in section 4). For stronger database enforcement,
--- expose read-only views that filter by CURRENT_USER() or use stored
--- procedures with a bound patient_ID parameter.
+-- WARNING: GRANT is table-level. Row-level rules (for example, a doctor
+-- editing only their own diagnoses) cannot be expressed in GRANT. Those
+-- rules must still be enforced by the application's WHERE clauses, as the
+-- doctor section demonstrates. For stronger database enforcement, expose
+-- filtered views or use stored procedures with a bound ID parameter.
 --
 -- CREATE USER 'receptionist'@'localhost' IDENTIFIED BY 'Recep#2026';
 -- GRANT SELECT, INSERT, UPDATE
@@ -748,30 +659,6 @@ COMMIT;
 --     ON HMS.Admission    TO 'doctor'@'localhost';
 -- GRANT SELECT
 --     ON HMS.Room         TO 'doctor'@'localhost';
---
--- CREATE USER 'patient'@'localhost' IDENTIFIED BY 'Patient#2026';
--- GRANT SELECT
---     ON HMS.Patient      TO 'patient'@'localhost';
--- GRANT SELECT, INSERT, UPDATE
---     ON HMS.Appointment  TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Doctor       TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Department   TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Diagnosis    TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Prescription TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Medicine     TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Admission    TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Room         TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Billing      TO 'patient'@'localhost';
--- GRANT SELECT
---     ON HMS.Bill_item    TO 'patient'@'localhost';
 --
 -- FLUSH PRIVILEGES;
 -- ============================================================================

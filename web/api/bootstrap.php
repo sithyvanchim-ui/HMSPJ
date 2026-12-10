@@ -22,6 +22,9 @@ header('Cache-Control: no-store, no-cache, must-revalidate');
 
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/auth_helpers.php';
+
+hms_start_session();
 
 if (method() === 'OPTIONS') {
     http_response_code(204);

@@ -1,5 +1,7 @@
 import { api } from './api.js';
-import { icon, hydrateIcons, esc, avatar, debounce, closeAllModals, formatDate, formatTime } from './ui.js';
+import { icon, hydrateIcons, esc, avatar, debounce, closeAllModals, formatDate, formatTime, toast } from './ui.js';
+import { clearSession, getSession, isStaff, setSession } from './store.js';
+import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
 import * as patientsView from './views/patients.js';
 import * as doctorsView from './views/doctors.js';
@@ -9,24 +11,128 @@ import * as recordsView from './views/records.js';
 import * as billingView from './views/billing.js';
 import * as pharmacyView from './views/pharmacy.js';
 import * as facilitiesView from './views/facilities.js';
+import * as receptionView from './views/reception.js';
+import * as doctorView from './views/doctor.js';
 
-const ROUTES = {
-  dashboard: { title: 'Dashboard', view: dashboardView },
-  patients: { title: 'Patients', view: patientsView },
-  doctors: { title: 'Doctors', view: doctorsView },
-  appointments: { title: 'Appointments', view: appointmentsView },
-  admissions: { title: 'Admissions', view: admissionsView },
-  records: { title: 'Medical Records', view: recordsView },
-  billing: { title: 'Billing', view: billingView },
-  pharmacy: { title: 'Pharmacy', view: pharmacyView },
-  facilities: { title: 'Departments & Rooms', view: facilitiesView },
+/* --------------------------------------------------------------------------
+   Role-aware route & navigation config
+   -------------------------------------------------------------------------- */
+
+const ADMIN_ROUTES = {
+  dashboard: { title: 'Dashboard', render: dashboardView.render },
+  patients: { title: 'Patients', render: patientsView.render },
+  doctors: { title: 'Doctors', render: doctorsView.render },
+  appointments: { title: 'Appointments', render: appointmentsView.render },
+  admissions: { title: 'Admissions', render: admissionsView.render },
+  records: { title: 'Medical Records', render: recordsView.render },
+  billing: { title: 'Billing', render: billingView.render },
+  pharmacy: { title: 'Pharmacy', render: pharmacyView.render },
+  facilities: { title: 'Departments & Rooms', render: facilitiesView.render },
+};
+
+const RECEPTIONIST_ROUTES = {
+  dashboard: { title: 'Front Desk', render: receptionView.render },
+  patients: { title: 'Patients', render: patientsView.render },
+  doctors: { title: 'Doctors', render: doctorsView.render },
+  appointments: { title: 'Appointments', render: appointmentsView.render },
+  admissions: { title: 'Admissions', render: admissionsView.render },
+  billing: { title: 'Billing', render: billingView.render },
+  facilities: { title: 'Departments & Rooms', render: facilitiesView.render },
+};
+
+const DOCTOR_ROUTES = {
+  dashboard: { title: 'Doctor Overview', render: doctorView.renderDashboard },
+  schedule: { title: 'My Schedule', render: doctorView.renderSchedule },
+  'doctor-patients': { title: 'My Patients', render: doctorView.renderPatients },
+  'doctor-patient': { title: 'Patient Record', render: doctorView.renderPatient },
+  'doctor-records': { title: 'Diagnoses & Treatment', render: doctorView.renderRecords },
+  'doctor-prescriptions': { title: 'Prescriptions', render: doctorView.renderPrescriptions },
+  'doctor-admissions': { title: 'Admissions', render: doctorView.renderAdmissions },
+  'doctor-profile': { title: 'My Profile', render: doctorView.renderProfile },
+};
+
+const ROUTES_BY_ROLE = {
+  admin: ADMIN_ROUTES,
+  receptionist: RECEPTIONIST_ROUTES,
+  doctor: DOCTOR_ROUTES,
+};
+
+const NAV_BY_ROLE = {
+  admin: [
+    { label: 'Overview', links: [{ route: 'dashboard', label: 'Dashboard', icon: 'dashboard' }] },
+    {
+      label: 'Patient care',
+      links: [
+        { route: 'patients', label: 'Patients', icon: 'users' },
+        { route: 'doctors', label: 'Doctors', icon: 'stethoscope' },
+        { route: 'appointments', label: 'Appointments', icon: 'calendar' },
+        { route: 'admissions', label: 'Admissions', icon: 'bed' },
+        { route: 'records', label: 'Medical Records', icon: 'file' },
+      ],
+    },
+    {
+      label: 'Operations',
+      links: [
+        { route: 'billing', label: 'Billing', icon: 'receipt' },
+        { route: 'pharmacy', label: 'Pharmacy', icon: 'pill' },
+        { route: 'facilities', label: 'Departments & Rooms', icon: 'building' },
+      ],
+    },
+  ],
+  receptionist: [
+    { label: 'Reception', links: [{ route: 'dashboard', label: 'Front Desk', icon: 'dashboard' }] },
+    {
+      label: 'Patient flow',
+      links: [
+        { route: 'patients', label: 'Patients', icon: 'users' },
+        { route: 'appointments', label: 'Appointments', icon: 'calendar' },
+        { route: 'doctors', label: 'Doctor Schedules', icon: 'stethoscope' },
+      ],
+    },
+    {
+      label: 'Operations',
+      links: [
+        { route: 'admissions', label: 'Admissions & Beds', icon: 'bed' },
+        { route: 'billing', label: 'Billing & Payments', icon: 'receipt' },
+        { route: 'facilities', label: 'Rooms & Departments', icon: 'building' },
+      ],
+    },
+  ],
+  doctor: [
+    {
+      label: 'My clinic',
+      links: [
+        { route: 'dashboard', label: 'Clinic Overview', icon: 'dashboard' },
+        { route: 'schedule', label: 'Appointment Schedule', icon: 'calendar' },
+        { route: 'doctor-patients', label: 'My Patients', icon: 'users' },
+      ],
+    },
+    {
+      label: 'Clinical work',
+      links: [
+        { route: 'doctor-records', label: 'Diagnoses & Treatment', icon: 'file' },
+        { route: 'doctor-prescriptions', label: 'Prescriptions', icon: 'pill' },
+        { route: 'doctor-admissions', label: 'Admissions', icon: 'bed' },
+      ],
+    },
+    {
+      label: 'Account',
+      links: [{ route: 'doctor-profile', label: 'My Profile', icon: 'user' }],
+    },
+  ],
+};
+
+const SEARCH_PLACEHOLDERS = {
+  admin: 'Search patient records, doctors, appointments…',
+  receptionist: 'Search patient records, doctors, appointments…',
+  doctor: 'Search your patients by name, phone or blood type…',
 };
 
 const page = document.getElementById('app');
 const sidebar = document.getElementById('sidebar');
 const sidebarScrim = document.getElementById('sidebarScrim');
 const menuToggle = document.getElementById('menuToggle');
-const navLinks = [...document.querySelectorAll('[data-route]')];
+const sidebarNav = document.getElementById('sidebarNav');
 const dbChip = document.getElementById('dbChip');
 const sidebarDbText = document.getElementById('sidebarDbText');
 const searchWrap = document.getElementById('globalSearchWrap');
@@ -34,9 +140,15 @@ const searchForm = document.getElementById('globalSearchForm');
 const searchInput = document.getElementById('globalSearch');
 const searchResults = document.getElementById('searchResults');
 const notificationsBtn = document.getElementById('notificationsBtn');
+const notificationWrap = document.getElementById('notificationWrap');
 const notifPanel = document.getElementById('notifPanel');
 const notifBadge = document.getElementById('notifBadge');
+const logoutBtn = document.getElementById('logoutBtn');
+const profileAvatarWrap = document.getElementById('profileAvatarWrap');
+const profileName = document.getElementById('profileName');
+const profileRole = document.getElementById('profileRole');
 
+let currentUser = null;
 let renderSequence = 0;
 let searchSequence = 0;
 let searchItems = [];
@@ -55,8 +167,12 @@ function parseHash() {
   return { name, params: new URLSearchParams(queryPart ?? '') };
 }
 
+function routesForCurrentUser() {
+  return ROUTES_BY_ROLE[currentUser?.role] ?? {};
+}
+
 function setActiveNav(routeName) {
-  navLinks.forEach((link) => {
+  sidebarNav.querySelectorAll('[data-route]').forEach((link) => {
     const active = link.dataset.route === routeName;
     link.classList.toggle('is-active', active);
     if (active) {
@@ -78,17 +194,23 @@ function errorState(error) {
 }
 
 async function renderRoute() {
-  const { name, params } = parseHash();
-  const routeName = ROUTES[name] ? name : 'dashboard';
+  if (!currentUser) return;
 
-  if (!ROUTES[name]) {
+  const routes = routesForCurrentUser();
+  const { name, params } = parseHash();
+  const routeName = routes[name] ? name : 'dashboard';
+
+  if (!routes[name]) {
     window.history.replaceState(null, '', '#/dashboard');
   }
+
+  const route = routes[routeName];
+  if (!route) return;
 
   const sequence = ++renderSequence;
   closeAllModals();
   setActiveNav(routeName);
-  document.title = `${ROUTES[routeName].title} · Hospital Management System`;
+  document.title = `${route.title} · Hospital Management System`;
   hideSearchResults();
   closeNotifications();
   closeSidebar();
@@ -98,12 +220,12 @@ async function renderRoute() {
   container.innerHTML = `
     <div class="boot-loader">
       <span class="spinner" style="--spinner-size:26px"></span>
-      <p>Loading ${esc(ROUTES[routeName].title.toLowerCase())}…</p>
+      <p>Loading ${esc(route.title.toLowerCase())}…</p>
     </div>`;
   page.replaceChildren(container);
 
   try {
-    await ROUTES[routeName].view.render(container, params);
+    await route.render(container, params);
 
     if (!container.isConnected || sequence !== renderSequence) return;
 
@@ -126,6 +248,140 @@ function navigate(href) {
   } else {
     window.location.hash = href;
   }
+}
+
+/* --------------------------------------------------------------------------
+   Role chrome
+   -------------------------------------------------------------------------- */
+
+function buildNavigation(role) {
+  const groups = NAV_BY_ROLE[role] ?? [];
+
+  sidebarNav.innerHTML = groups
+    .map(
+      (group) => `
+        <p class="nav-label">${esc(group.label)}</p>
+        ${group.links
+          .map(
+            (link) => `
+              <a class="nav-link" href="#/${esc(link.route)}" data-route="${esc(link.route)}">
+                <span class="nav-icon" data-icon="${esc(link.icon)}"></span>
+                <span>${esc(link.label)}</span>
+              </a>`
+          )
+          .join('')}`
+    )
+    .join('');
+
+  hydrateIcons(sidebarNav);
+}
+
+function applyRoleChrome() {
+  if (!currentUser) return;
+
+  buildNavigation(currentUser.role);
+  document.body.dataset.role = currentUser.role;
+
+  profileAvatarWrap.innerHTML = avatar(currentUser.name, { size: 'md' });
+  profileName.textContent = currentUser.name;
+  profileRole.textContent = currentUser.subtitle || currentUser.role_label || currentUser.role;
+
+  const staff = isStaff();
+  notificationWrap.hidden = !staff;
+  searchWrap.hidden = false;
+  logoutBtn.hidden = false;
+
+  searchInput.placeholder = SEARCH_PLACEHOLDERS[currentUser.role] ?? 'Search…';
+  searchInput.setAttribute(
+    'aria-label',
+    currentUser.role === 'doctor' ? 'Search your patients' : 'Search hospital records'
+  );
+
+  if (!staff) {
+    notifBadge.hidden = true;
+    closeNotifications();
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Authentication screens
+   -------------------------------------------------------------------------- */
+
+function showLogin() {
+  currentUser = null;
+  clearSession();
+  document.body.classList.add('auth-mode');
+  document.body.removeAttribute('data-role');
+  logoutBtn.hidden = true;
+  notificationWrap.hidden = true;
+  hideSearchResults();
+  closeNotifications();
+  closeSidebar();
+
+  document.title = 'Sign in · Hospital Management System';
+  page.innerHTML = `
+    <div class="boot-loader">
+      <span class="spinner" style="--spinner-size:26px"></span>
+      <p>Connecting to the hospital database…</p>
+    </div>`;
+
+  loginView
+    .render(page, { onSignedIn: startApp })
+    .catch((error) => {
+      page.innerHTML = errorState(error);
+      page.querySelector('[data-retry]')?.addEventListener('click', showLogin);
+    })
+    .finally(() => hydrateIcons(page));
+}
+
+function startApp(user) {
+  currentUser = user;
+  setSession(user);
+  document.body.classList.remove('auth-mode');
+  applyRoleChrome();
+
+  const routes = routesForCurrentUser();
+  const { name } = parseHash();
+  if (!routes[name]) {
+    window.history.replaceState(null, '', '#/dashboard');
+  }
+
+  renderRoute();
+  refreshNotifications();
+  hydrateIcons(document);
+}
+
+async function signOut() {
+  try {
+    await api.post('auth.php', { action: 'logout' });
+  } catch {
+    // The local session is cleared regardless so the UI cannot stay stuck.
+  }
+
+  if (window.location.hash !== '#/dashboard') {
+    window.history.replaceState(null, '', '#/dashboard');
+  }
+
+  toast('You have signed out.');
+  showLogin();
+}
+
+async function boot() {
+  hydrateIcons(document);
+  setDbState('checking', 'Checking DB');
+  checkHealth();
+
+  try {
+    const data = await api.get('auth.php', { action: 'me' });
+    if (data?.authenticated && data.user) {
+      startApp(data.user);
+      return;
+    }
+  } catch {
+    // Fall through to the sign-in screen; it shows the database status.
+  }
+
+  showLogin();
 }
 
 /* --------------------------------------------------------------------------
@@ -154,10 +410,8 @@ menuToggle.addEventListener('click', () => {
 
 sidebarScrim.addEventListener('click', closeSidebar);
 
-navLinks.forEach((link) => {
-  link.addEventListener('click', () => {
-    closeSidebar();
-  });
+sidebarNav.addEventListener('click', (event) => {
+  if (event.target.closest('[data-route]')) closeSidebar();
 });
 
 /* --------------------------------------------------------------------------
@@ -242,9 +496,16 @@ function resultButton(item, index) {
     </button>`;
 }
 
+function searchEnterHref(query) {
+  if (currentUser?.role === 'doctor') {
+    return `#/doctor-patients?search=${encodeURIComponent(query)}`;
+  }
+  return `#/patients?search=${encodeURIComponent(query)}`;
+}
+
 async function performSearch(query) {
   const trimmed = query.trim();
-  if (trimmed.length < 2) {
+  if (trimmed.length < 2 || !currentUser) {
     hideSearchResults();
     return;
   }
@@ -255,77 +516,99 @@ async function performSearch(query) {
   showSearchHtml(`
     <div class="search-loading">
       <span class="spinner" style="--spinner-size:15px"></span>
-      Searching patients, doctors and appointments…
+      Searching ${currentUser.role === 'doctor' ? 'your patients' : 'patients, doctors and appointments'}…
     </div>`);
 
   try {
-    const [patients, doctors, appointments] = await Promise.all([
-      api.get('patients.php', { search: trimmed, limit: 5 }),
-      api.get('doctors.php', { search: trimmed, limit: 5 }),
-      api.get('appointments.php', { search: trimmed, limit: 5 }),
-    ]);
+    if (currentUser.role === 'doctor') {
+      const data = await api.get('portal.php', { action: 'patients', search: trimmed });
+      if (sequence !== searchSequence) return;
 
-    if (sequence !== searchSequence) return;
+      searchItems = (data.patients ?? []).map((patient) => ({
+        title: patient.patient_name,
+        subtitle: `${patient.phone_number} · ${patient.blood_type || 'Blood type unknown'}`,
+        badge: 'My patient',
+        href: `#/doctor-patient?id=${patient.patient_ID}`,
+      }));
 
-    const patientItems = (patients.patients ?? []).map((patient) => ({
-      title: patient.patient_name,
-      subtitle: `${patient.phone_number} · ${patient.gender || 'Gender not set'}${patient.blood_type ? ` · ${patient.blood_type}` : ''}`,
-      badge: 'Patient',
-      href: `#/patients?open=${patient.patient_ID}`,
-    }));
+      if (searchItems.length === 0) {
+        showSearchHtml(`<div class="search-empty">No of your patients match “${esc(trimmed)}”.</div>`);
+        return;
+      }
 
-    const doctorItems = (doctors.doctors ?? []).map((doctor) => ({
-      title: doctor.doctor_name,
-      subtitle: `${doctor.specialization || 'General practice'} · ${doctor.dept_name}`,
-      badge: 'Doctor',
-      href: `#/doctors?search=${encodeURIComponent(doctor.doctor_name)}`,
-    }));
-
-    const appointmentItems = (appointments.appointments ?? []).map((appointment) => ({
-      title: appointment.patient_name,
-      subtitle: `${appointment.doctor_name} · ${formatDate(appointment.appoint_date)} at ${formatTime(appointment.appoint_time)}`,
-      badge: 'Appointment',
-      href: `#/appointments?search=${encodeURIComponent(appointment.patient_name)}`,
-    }));
-
-    searchItems = [...patientItems, ...doctorItems, ...appointmentItems];
-
-    if (searchItems.length === 0) {
       showSearchHtml(`
-        <div class="search-empty">No patients, doctors or appointments match “${esc(trimmed)}”.</div>
-        <div class="search-footer">Press Enter to search patient records for “${esc(trimmed)}”.</div>`);
-      return;
+        <p class="search-group-label">My patients</p>
+        ${searchItems.map((item, index) => resultButton(item, index)).join('')}
+        <div class="search-footer">Press Enter to search your patient panel for “${esc(trimmed)}”.</div>`);
+    } else {
+      const [patients, doctors, appointments] = await Promise.all([
+        api.get('patients.php', { search: trimmed, limit: 5 }),
+        api.get('doctors.php', { search: trimmed, limit: 5 }),
+        api.get('appointments.php', { search: trimmed, limit: 5 }),
+      ]);
+
+      if (sequence !== searchSequence) return;
+
+      const patientItems = (patients.patients ?? []).map((patient) => ({
+        title: patient.patient_name,
+        subtitle: `${patient.phone_number} · ${patient.gender || 'Gender not set'}${patient.blood_type ? ` · ${patient.blood_type}` : ''}`,
+        badge: 'Patient',
+        href: `#/patients?open=${patient.patient_ID}`,
+      }));
+
+      const doctorItems = (doctors.doctors ?? []).map((doctor) => ({
+        title: doctor.doctor_name,
+        subtitle: `${doctor.specialization || 'General practice'} · ${doctor.dept_name}`,
+        badge: 'Doctor',
+        href: `#/doctors?search=${encodeURIComponent(doctor.doctor_name)}`,
+      }));
+
+      const appointmentItems = (appointments.appointments ?? []).map((appointment) => ({
+        title: appointment.patient_name,
+        subtitle: `${appointment.doctor_name} · ${formatDate(appointment.appoint_date)} at ${formatTime(appointment.appoint_time)}`,
+        badge: 'Appointment',
+        href: `#/appointments?search=${encodeURIComponent(appointment.patient_name)}`,
+      }));
+
+      searchItems = [...patientItems, ...doctorItems, ...appointmentItems];
+
+      if (searchItems.length === 0) {
+        showSearchHtml(`
+          <div class="search-empty">No patients, doctors or appointments match “${esc(trimmed)}”.</div>
+          <div class="search-footer">Press Enter to search patient records for “${esc(trimmed)}”.</div>`);
+        return;
+      }
+
+      const groups = [];
+
+      if (patientItems.length > 0) {
+        groups.push(`
+          <p class="search-group-label">Patients</p>
+          ${patientItems.map((item, index) => resultButton(item, index)).join('')}`);
+      }
+
+      if (doctorItems.length > 0) {
+        groups.push(`
+          <p class="search-group-label">Doctors</p>
+          ${doctorItems
+            .map((item, index) => resultButton(item, patientItems.length + index))
+            .join('')}`);
+      }
+
+      if (appointmentItems.length > 0) {
+        groups.push(`
+          <p class="search-group-label">Appointments</p>
+          ${appointmentItems
+            .map((item, index) =>
+              resultButton(item, patientItems.length + doctorItems.length + index)
+            )
+            .join('')}`);
+      }
+
+      showSearchHtml(`
+        ${groups.join('')}
+        <div class="search-footer">Press Enter to search all patient records for “${esc(trimmed)}”.</div>`);
     }
-
-    const groups = [];
-
-    if (patientItems.length > 0) {
-      groups.push(`
-        <p class="search-group-label">Patients</p>
-        ${patientItems.map((item, index) => resultButton(item, index)).join('')}`);
-    }
-
-    if (doctorItems.length > 0) {
-      groups.push(`
-        <p class="search-group-label">Doctors</p>
-        ${doctorItems
-          .map((item, index) => resultButton(item, patientItems.length + index))
-          .join('')}`);
-    }
-
-    if (appointmentItems.length > 0) {
-      groups.push(`
-        <p class="search-group-label">Appointments</p>
-        ${appointmentItems
-          .map((item, index) =>
-            resultButton(item, patientItems.length + doctorItems.length + index)
-          )
-          .join('')}`);
-    }
-
-    showSearchHtml(`
-      ${groups.join('')}
-      <div class="search-footer">Press Enter to search all patient records for “${esc(trimmed)}”.</div>`);
 
     searchResults.querySelectorAll('[data-search-href]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -378,10 +661,10 @@ searchInput.addEventListener('keydown', (event) => {
     }
 
     const query = searchInput.value.trim();
-    if (query.length >= 2 || query.length === 1) {
+    if (query.length >= 1) {
       searchInput.value = '';
       hideSearchResults();
-      navigate(`#/patients?search=${encodeURIComponent(query)}`);
+      navigate(searchEnterHref(query));
     }
     return;
   }
@@ -398,7 +681,7 @@ searchForm.addEventListener('submit', (event) => {
   if (!query) return;
   searchInput.value = '';
   hideSearchResults();
-  navigate(`#/patients?search=${encodeURIComponent(query)}`);
+  navigate(searchEnterHref(query));
 });
 
 searchInput.addEventListener('focus', () => {
@@ -476,6 +759,11 @@ function renderNotifications(data) {
 }
 
 async function refreshNotifications() {
+  if (!isStaff()) {
+    notifBadge.hidden = true;
+    return;
+  }
+
   try {
     const data = await api.get('notifications.php');
     renderNotifications(data);
@@ -486,6 +774,7 @@ async function refreshNotifications() {
 
 notificationsBtn.addEventListener('click', (event) => {
   event.stopPropagation();
+  if (!isStaff()) return;
   const willOpen = notifPanel.hidden;
 
   if (willOpen) {
@@ -508,25 +797,36 @@ document.addEventListener('click', (event) => {
 });
 
 /* --------------------------------------------------------------------------
-   Boot
+   Session events & boot
    -------------------------------------------------------------------------- */
 
+logoutBtn.addEventListener('click', signOut);
+
 document.addEventListener('hms:data-changed', () => {
-  refreshNotifications();
+  if (isStaff()) refreshNotifications();
   checkHealth();
+});
+
+document.addEventListener('hms:session-updated', () => {
+  if (currentUser) {
+    const session = getSession();
+    if (session) currentUser = session;
+    applyRoleChrome();
+  }
+});
+
+document.addEventListener('hms:unauthorized', () => {
+  if (!currentUser) return;
+  currentUser = null;
+  clearSession();
+  toast('Your session expired. Please sign in again.', 'error');
+  showLogin();
 });
 
 window.addEventListener('hashchange', renderRoute);
 
-if (!window.location.hash) {
-  window.history.replaceState(null, '', '#/dashboard');
-}
-
 hydrateIcons(document);
-setDbState('checking', 'Checking DB');
-checkHealth();
-refreshNotifications();
-renderRoute();
+boot();
 
 window.setInterval(() => {
   if (document.visibilityState === 'visible') checkHealth();

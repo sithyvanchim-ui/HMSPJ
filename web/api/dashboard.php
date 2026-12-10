@@ -6,6 +6,8 @@ require __DIR__ . '/bootstrap.php';
 
 allow_methods('GET');
 
+require_staff();
+
 $db = db();
 
 $stats = fetch_one($db, <<<'SQL'

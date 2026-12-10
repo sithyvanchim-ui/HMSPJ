@@ -6,6 +6,8 @@ require __DIR__ . '/bootstrap.php';
 
 allow_methods('GET');
 
+require_staff();
+
 $db = db();
 
 $patients = fetch_all($db, <<<'SQL'

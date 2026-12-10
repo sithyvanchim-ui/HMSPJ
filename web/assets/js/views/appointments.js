@@ -46,9 +46,9 @@ export async function render(root, params) {
   const state = {
     rows: appointmentData.appointments ?? [],
     search: params.get('search') ?? '',
-    status: '',
-    date: '',
-    doctor: '',
+    status: params.get('status') ?? '',
+    date: params.get('date') ?? '',
+    doctor: params.get('doctor_ID') ?? '',
   };
 
   root.innerHTML = `
@@ -69,15 +69,15 @@ export async function render(root, params) {
           })}
           <select class="select" id="appointmentStatus" aria-label="Filter by status">
             <option value="">All statuses</option>
-            ${STATUSES.map((status) => `<option value="${status}">${status}</option>`).join('')}
+            ${STATUSES.map((status) => `<option value="${status}"${status === state.status ? ' selected' : ''}>${status}</option>`).join('')}
           </select>
-          <input class="input filter-date" type="date" id="appointmentDate" aria-label="Filter by date">
+          <input class="input filter-date" type="date" id="appointmentDate" aria-label="Filter by date" value="${esc(state.date)}">
           <select class="select" id="appointmentDoctor" aria-label="Filter by doctor">
             <option value="">All doctors</option>
             ${lookups.doctors
               .map(
                 (doctor) =>
-                  `<option value="${doctor.doctor_ID}">${esc(doctor.doctor_name)}</option>`
+                  `<option value="${doctor.doctor_ID}"${String(doctor.doctor_ID) === String(state.doctor) ? ' selected' : ''}>${esc(doctor.doctor_name)}</option>`
               )
               .join('')}
           </select>

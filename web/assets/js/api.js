@@ -28,6 +28,7 @@ async function request(path, { method = 'GET', body, params } = {}) {
   const options = {
     method,
     headers: { Accept: 'application/json' },
+    credentials: 'same-origin',
   };
 
   if (body !== undefined) {
@@ -57,6 +58,11 @@ async function request(path, { method = 'GET', body, params } = {}) {
 
   if (!response.ok || payload?.success === false) {
     const error = payload?.error ?? {};
+
+    if (response.status === 401 && !path.startsWith('auth.php')) {
+      window.dispatchEvent(new CustomEvent('hms:unauthorized'));
+    }
+
     throw new ApiError(error.message || `Request failed (${response.status}).`, {
       status: response.status,
       code: error.code || 'request_failed',

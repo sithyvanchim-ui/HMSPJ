@@ -2,6 +2,27 @@ import { api } from './api.js';
 import { esc } from './ui.js';
 
 let lookupsPromise = null;
+let sessionUser = null;
+
+export function setSession(user) {
+  sessionUser = user ?? null;
+}
+
+export function getSession() {
+  return sessionUser;
+}
+
+export function clearSession() {
+  sessionUser = null;
+}
+
+export function isStaff() {
+  return sessionUser?.role === 'admin' || sessionUser?.role === 'receptionist';
+}
+
+export function isDoctor() {
+  return sessionUser?.role === 'doctor';
+}
 
 /**
  * Lookup data (patients, doctors, departments, rooms, medicines and
